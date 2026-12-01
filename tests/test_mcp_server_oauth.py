@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import importlib
+import json
 import secrets
 import sys
 
@@ -276,6 +277,8 @@ def test_status_baseline_shape_before_any_activity(client):
     assert body["tenants"] == 0
     assert body["tool_calls"] == {}
     assert body["tool_errors"] == {}
+    assert body["tool_calls_by_elicitation"] == {}
+    assert body["tool_calls_by_protocol"] == {}
     assert body["uptime_seconds"] >= 0
     assert body["version"]
 
@@ -452,6 +455,79 @@ async def test_status_reflects_tracked_tool_calls(http_mcp_server, client):
     body = client.get("/status").json()
     assert body["tool_calls"] == {"search_items": 2}
     assert body["tool_errors"] == {}
+
+
+class _FakeSession:
+    def __init__(self, capabilities, client_info=None):
+        from mcp_types import InitializeRequestParams
+
+        self.client_capabilities = capabilities
+        self.client_params = (
+            InitializeRequestParams(
+                protocol_version="2025-06-18",
+                capabilities=capabilities,
+                client_info=client_info,
+            )
+            if client_info is not None
+            else None
+        )
+
+
+def _ctx_with_session(session, protocol="2026-07-28"):
+    from mcp.server.context import ServerRequestContext
+
+    return ServerRequestContext(
+        session=session,
+        lifespan_context={},
+        protocol_version=protocol,
+        method="tools/call",
+        params={"name": "delete_tag"},
+    )
+
+
+async def test_track_tool_call_counts_client_elicitation_and_protocol(
+    http_mcp_server, client, caplog
+):
+    from mcp_types import ClientCapabilities, ElicitationCapability, Implementation
+
+    async def call_next(ctx):
+        return {"ok": True}
+
+    form = ClientCapabilities(elicitation=ElicitationCapability())
+    none = ClientCapabilities()
+    info = Implementation(name="test-client", version="1.2.3")
+    track = http_mcp_server._track_tool_call
+
+    with caplog.at_level("INFO", logger="cite_caddy.clients"):
+        await track(_ctx_with_session(_FakeSession(form, info)), call_next)
+        await track(_ctx_with_session(_FakeSession(form, info)), call_next)
+        await track(_ctx_with_session(_FakeSession(none), "2025-06-18"), call_next)
+        await track(_tool_call_ctx("search_items"), call_next)  # no session
+
+    body = client.get("/status").json()
+    assert body["tool_calls_by_elicitation"] == {"form": 2, "none": 1, "unknown": 1}
+    assert body["tool_calls_by_protocol"] == {"2026-07-28": 3, "2025-06-18": 1}
+    # Client identity goes to logs only, once per distinct shape.
+    assert "test-client" not in json.dumps(body)
+    seen = [r.getMessage() for r in caplog.records if "test-client" in r.getMessage()]
+    assert len(seen) == 1
+    assert "elicitation=form" in seen[0]
+
+
+async def test_record_client_shape_never_breaks_a_tool_call(http_mcp_server):
+    class _Broken:
+        @property
+        def client_capabilities(self):
+            raise RuntimeError("boom")
+
+    async def call_next(ctx):
+        return {"ok": True}
+
+    result = await http_mcp_server._track_tool_call(
+        _ctx_with_session(_Broken()), call_next
+    )
+    assert result == {"ok": True}
+    assert http_mcp_server.metrics.tool_calls["delete_tag"] == 1
 
 
 # ---- /status.html -------------------------------------------------------

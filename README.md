@@ -1,7 +1,6 @@
 # Cite Caddy
 
 [![cite-caddy MCP server](https://glama.ai/mcp/servers/herbertkokholm/cite-caddy/badges/score.svg)](https://glama.ai/mcp/servers/herbertkokholm/cite-caddy)
-[![smithery badge](https://smithery.ai/badge/herbertkokholm/cite-caddy)](https://smithery.ai/servers/herbertkokholm/cite-caddy)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-listed-blue)](https://registry.modelcontextprotocol.io)
 [![MCPBundles](https://img.shields.io/badge/MCPBundles-verified-green)](https://www.mcpbundles.com/skills/citecaddyherbertkokholmdkmcp)
 [![Lint](https://img.shields.io/github/actions/workflow/status/herbertkokholm/cite-caddy/lint.yml?branch=main&label=lint)](https://github.com/herbertkokholm/cite-caddy/actions/workflows/lint.yml)
@@ -179,7 +178,9 @@ same as `/login`):
     "uptime_seconds": 41213,
     "tenants": 7,
     "tool_calls": {"search_items": 512, "add_tags": 41},
-    "tool_errors": {"add_tags": 2}
+    "tool_errors": {"add_tags": 2},
+    "tool_calls_by_elicitation": {"form": 300, "none": 253},
+    "tool_calls_by_protocol": {"2026-07-28": 410, "2025-06-18": 143}
   }
   ```
 
@@ -188,7 +189,13 @@ same as `/login`):
   across *all* tenants combined, recorded by a `tools/call` middleware
   (`_track_tool_call` in `app/mcp_server.py`). Deliberately no per-tenant or
   per-library breakdown anywhere in this response — that's what keeps it
-  safe to leave unauthenticated, unlike the 39 tools themselves. Counters
+  safe to leave unauthenticated, unlike the 39 tools themselves.
+  `tool_calls_by_elicitation`/`tool_calls_by_protocol` split the same
+  calls by what the calling client *declared* (elicitation modes:
+  `form`, `url`, `form+url`, `none`, or `unknown` when no capabilities
+  were sent; and protocol version), never by who it is. Each distinct
+  client name/version is logged once per process (logger
+  `cite_caddy.clients`) in the server's own logs, not in this response. Counters
   live in `app/metrics.py`, in-memory only: they reset to zero on every
   restart/redeploy, same as this isn't a metrics/analytics system, just a
   lightweight "is it up and roughly how busy is it" signal.
