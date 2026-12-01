@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 from importlib.metadata import version as _pkg_version
@@ -89,6 +90,10 @@ from app.oauth_provider import (
 )
 from app.oauth_store import TokenStore
 from app.zotero_service import ZoteroService
+
+# Logs each distinct MCP client (name/version/protocol/elicitation) once
+# per process -- see `_record_client_shape`.
+_client_log = logging.getLogger("cite_caddy.clients")
 
 load_dotenv()
 
@@ -322,6 +327,35 @@ if _PORT:
         own site root, since that's the convention's expected location."""
         return Response(_LLMS_TXT_PATH.read_text(), media_type="text/markdown")
 
+    def _record_client_shape(ctx: ServerRequestContext[Any, Any]) -> None:
+        """Counts the call by the client's declared elicitation modes and
+        protocol version, and logs each distinct client name/version once
+        (logs only -- `/status` stays free of client identity). Groundwork
+        for deciding whether confirmation prompts (elicitation) on
+        destructive tools would reach anyone. Never raises: metrics must
+        not break a tool call."""
+        try:
+            session = ctx.session
+            caps = session.client_capabilities if session is not None else None
+            modes = metrics.elicitation_modes(caps)
+            protocol = ctx.protocol_version or "unknown"
+            metrics.tool_calls_by_elicitation[modes] += 1
+            metrics.tool_calls_by_protocol[protocol] += 1
+            params = session.client_params if session is not None else None
+            info = params.client_info if params is not None else None
+            client_name = str(getattr(info, "name", None) or "unknown")[:100]
+            client_version = str(getattr(info, "version", None) or "unknown")[:50]
+            if metrics.first_sighting(client_name, client_version, protocol, modes):
+                _client_log.info(
+                    "client seen: name=%r version=%r protocol=%s elicitation=%s",
+                    client_name,
+                    client_version,
+                    protocol,
+                    modes,
+                )
+        except Exception:  # noqa: BLE001 -- metrics must never fail a call
+            _client_log.debug("could not record client shape", exc_info=True)
+
     async def _track_tool_call(
         ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
@@ -334,6 +368,7 @@ if _PORT:
             return await call_next(ctx)
         name = (ctx.params or {}).get("name", "unknown")
         metrics.tool_calls[name] += 1
+        _record_client_shape(ctx)
         try:
             return await call_next(ctx)
         except Exception:
@@ -349,6 +384,8 @@ if _PORT:
             "tenants": _token_store.tenant_count() if _token_store else None,
             "tool_calls": dict(metrics.tool_calls),
             "tool_errors": dict(metrics.tool_errors),
+            "tool_calls_by_elicitation": dict(metrics.tool_calls_by_elicitation),
+            "tool_calls_by_protocol": dict(metrics.tool_calls_by_protocol),
         }
 
     @mcp.custom_route("/status", methods=["GET"])
@@ -374,6 +411,17 @@ if _PORT:
                 '  <tr><td colspan="3" class="hint">No tool calls yet.</td></tr>'
             )
 
+        def _breakdown_rows(counts: dict[str, int]) -> str:
+            if not counts:
+                return '  <tr><td colspan="2" class="hint">No tool calls yet.</td></tr>'
+            return "\n".join(
+                f"  <tr><td>{html.escape(key)}</td><td>{counts[key]}</td></tr>"
+                for key in sorted(counts)
+            )
+
+        elicitation_rows = _breakdown_rows(data["tool_calls_by_elicitation"])
+        protocol_rows = _breakdown_rows(data["tool_calls_by_protocol"])
+
         tenants = data["tenants"] if data["tenants"] is not None else "n/a"
         return f"""<!doctype html>
 <title>Cite Caddy status</title>
@@ -396,6 +444,14 @@ if _PORT:
 <table>
   <tr><th>Tool</th><th>Calls</th><th>Errors</th></tr>
 {tool_rows}
+</table>
+<table>
+  <tr><th>Client elicitation</th><th>Calls</th></tr>
+{elicitation_rows}
+</table>
+<table>
+  <tr><th>Client protocol</th><th>Calls</th></tr>
+{protocol_rows}
 </table>
 """
 
