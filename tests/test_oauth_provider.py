@@ -96,6 +96,14 @@ async def test_auto_provisioned_client_accepts_any_redirect_uri(provider):
     )
 
 
+async def test_auto_provisioned_client_requires_a_redirect_uri(provider):
+    # Nothing registered to fall back on, so the redirect_uri can't be
+    # omitted.
+    client = await provider.get_client("some-client-id")
+    with pytest.raises(InvalidRedirectUriError, match="must be specified"):
+        client.validate_redirect_uri(None)
+
+
 async def test_registered_client_still_rejects_unregistered_redirect_uri(
     provider, client_info
 ):

@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-asyncio"]
+dev = ["pytest", "pytest-asyncio", "pytest-cov"]
 
 [build-system]
 requires = ["hatchling"]
@@ -26,3 +26,16 @@ packages = ["app"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# No --cov in addopts: plain `pytest` stays fast and quiet. Coverage is
+# opt-in: `pytest --cov` (CI runs it; see .github/workflows/lint.yml).
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# Just below the current level (98.6 % incl. branches), so coverage can't
+# silently regress. Raise it when coverage goes up.
+fail_under = 98

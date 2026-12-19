@@ -159,6 +159,25 @@ class FakeZotero:
         self._next_id += 1
         return key
 
+    # ---- failure/response injection (test setup, not pyzotero's API) ----
+
+    def fail(self, method: str, exc: Exception | None = None) -> None:
+        """Make `method` raise `exc` on every call from now on -- by
+        default a generic PyZoteroError, i.e. an upstream API failure
+        with no more specific pyzotero error class."""
+        error = exc or zotero_errors.PyZoteroError(f"simulated {method} failure")
+
+        def _raise(*args: Any, **kwargs: Any) -> Any:
+            raise error
+
+        setattr(self, method, _raise)
+
+    def respond(self, method: str, value: Any) -> None:
+        """Make `method` return `value` on every call from now on -- for
+        response shapes Zotero can send but this fake doesn't produce on
+        its own (a "failed" entry, a key-only "success", ...)."""
+        setattr(self, method, lambda *args, **kwargs: value)
+
     # ---- pyzotero-shaped interface used by ZoteroService ----
 
     def item_template(self, itemtype: str, linkmode: str | None = None) -> dict:
