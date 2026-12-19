@@ -1,13 +1,13 @@
 [project]
 name = "cite-caddy"
-version = "2.3.14"
+version = "2.3.15"
 description = "Remote MCP server for full read/write access to a Zotero library"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.14"
 keywords = ["mcp", "mcp-server", "model-context-protocol", "zotero", "claude", "oauth2"]
 dependencies = [
-    "mcp>=2.0.0,<3",
+    "mcp>=2.4.0,<3",
     "pyzotero",
     "cryptography",
 ]

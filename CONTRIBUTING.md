@@ -29,7 +29,7 @@ client.
 
 ## Running locally
 
-Needs Python 3.10+.
+Needs Python 3.14+ (the version the production Docker image runs).
 
 ```bash
 uv venv && source .venv/bin/activate

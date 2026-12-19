@@ -55,7 +55,7 @@ import html
 import json
 import logging
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from typing import Any
@@ -87,6 +87,7 @@ from app.oauth_provider import (
     InvalidCredentialsError,
     LoginSessionExpiredError,
     PendingAuthorization,
+    enable_rfc9207_iss,
 )
 from app.oauth_store import TokenStore
 from app.zotero_service import ZoteroService
@@ -174,6 +175,9 @@ if _PORT:
         issuer_url=_http_settings.public_url,
         resource_url=f"{_http_settings.public_url}/mcp",
     )
+    # Advertise RFC 9207 `iss` support and send `iss` on the SDK's error
+    # redirects too; must run before the Starlette app is built.
+    enable_rfc9207_iss(_http_settings.public_url)
     mcp = MCPServer(
         "Cite Caddy",
         instructions=_INSTRUCTIONS,
@@ -307,7 +311,7 @@ if _PORT:
         contact = _SECURITY_CONTACT
         if "@" in contact and ":" not in contact:
             contact = f"mailto:{contact}"
-        expires = (datetime.now(timezone.utc) + timedelta(days=365)).strftime(
+        expires = (datetime.now(UTC) + timedelta(days=365)).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
         body = (

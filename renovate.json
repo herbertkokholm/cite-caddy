@@ -4,5 +4,19 @@
   "lockFileMaintenance": {
     "enabled": true,
     "schedule": ["* * 1-7 * *"]
-  }
+  },
+  "packageRules": [
+    {
+      "description": "mcp SDK: own PR as soon as a release is 3 days old, even inside the >=2.4,<3 range, so README 'Known limitations' gets re-checked",
+      "matchManagers": ["pep621"],
+      "matchDepNames": ["mcp"],
+      "rangeStrategy": "update-lockfile",
+      "groupName": null,
+      "schedule": ["at any time"],
+      "labels": ["mcp-sdk"],
+      "prBodyNotes": [
+        "⚠️ Re-check README **Known limitations** against this `mcp` release: server-side CIMD support or DCR deprecation warnings, and a built-in Tasks extension (#6). Run `pytest` (tests don't run on PRs): if the RFC 9207 tests fail, `enable_rfc9207_iss` (app/oauth_provider.py) wraps SDK internals that moved. Update the `mcp` version mentioned in the README, and bump the patch version in the same PR."
+      ]
+    }
+  ]
 }
