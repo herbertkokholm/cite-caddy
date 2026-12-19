@@ -89,7 +89,8 @@ def enable_rfc9207_iss(issuer_url: str) -> None:
     only). Idempotent: re-running re-wraps the SDK originals, not a
     previous wrapper (tests re-import app.mcp_server repeatedly).
     tests/test_mcp_server_oauth.py pins both halves, so an SDK release
-    that moves or renames either function fails the test suite.
+    that moves or renames either function fails CI (lint.yml's test job)
+    on its Renovate PR.
     """
     build_metadata = getattr(
         _sdk_auth_routes.build_metadata, "__wrapped__", _sdk_auth_routes.build_metadata

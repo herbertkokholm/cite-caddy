@@ -63,9 +63,9 @@ logic.
 
 ## Code style
 
-CI (`.github/workflows/lint.yml`) runs `ruff check` and `ruff format
---check` on every push and PR; run `ruff check .` and `ruff format .`
-locally before pushing.
+CI (`.github/workflows/lint.yml`) runs `ruff check`, `ruff format
+--check` and `pytest` on every push and PR; run `ruff check .`,
+`ruff format .` and `pytest` locally before pushing.
 
 ## Adding a new tool
 
