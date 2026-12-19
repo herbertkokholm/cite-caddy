@@ -34,9 +34,13 @@ credentials to use for a given bearer token.
 
 from __future__ import annotations
 
+import functools
 import secrets
 import time
+from typing import Any
 
+import mcp.server.auth.handlers.authorize as _sdk_authorize
+import mcp.server.auth.routes as _sdk_auth_routes
 from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
@@ -58,6 +62,58 @@ from app.oauth_store import TokenStore
 
 AUTH_CODE_TTL_SECONDS = 300  # 5 minutes to complete the login form
 ACCESS_TOKEN_TTL_SECONDS = 3600  # 1 hour; refresh tokens don't expire
+
+
+def enable_rfc9207_iss(issuer_url: str) -> None:
+    """Makes the `mcp` SDK's own authorization-server routes RFC 9207
+    compliant, so this server can advertise
+    `authorization_response_iss_parameter_supported`.
+
+    RFC 9207 §2 has two halves, and the SDK (as of `mcp` 2.4.0) does
+    neither on the server side -- the metadata field exists on
+    `OAuthMetadata`, but only the SDK's OAuth *client* reads it:
+
+    1. Advertise the flag in /.well-known/oauth-authorization-server.
+       `build_metadata()` has no setting for it, so it's wrapped here.
+    2. Send `iss` on every authorization response, *including error
+       responses*. The success redirect is built by complete_login below,
+       which already adds it; the SDK's AuthorizationHandler builds its
+       error redirects (invalid_scope, invalid_request, ...) via its
+       module-level `construct_redirect_uri`, wrapped here to add it.
+       Advertising the flag without (2) would make a validating client
+       (e.g. the SDK's own) report a mix-up attack instead of the real
+       OAuth error.
+
+    Both are module-level lookups, so this must run before the Starlette
+    app is built (app/mcp_server.py calls it at import time, HTTP mode
+    only). Idempotent: re-running re-wraps the SDK originals, not a
+    previous wrapper (tests re-import app.mcp_server repeatedly).
+    tests/test_mcp_server_oauth.py pins both halves, so an SDK release
+    that moves or renames either function fails CI (lint.yml's test job)
+    on its Renovate PR.
+    """
+    build_metadata = getattr(
+        _sdk_auth_routes.build_metadata, "__wrapped__", _sdk_auth_routes.build_metadata
+    )
+    construct = getattr(
+        _sdk_authorize.construct_redirect_uri,
+        "__wrapped__",
+        _sdk_authorize.construct_redirect_uri,
+    )
+
+    @functools.wraps(build_metadata)
+    def build_metadata_with_iss(*args: Any, **kwargs: Any) -> Any:
+        metadata = build_metadata(*args, **kwargs)
+        metadata.authorization_response_iss_parameter_supported = True
+        return metadata
+
+    @functools.wraps(construct)
+    def construct_redirect_uri_with_iss(redirect_uri_base: str, **params: Any) -> str:
+        params.setdefault("iss", issuer_url)
+        return construct(redirect_uri_base, **params)
+
+    _sdk_auth_routes.build_metadata = build_metadata_with_iss
+    _sdk_authorize.construct_redirect_uri = construct_redirect_uri_with_iss
 
 
 class _FlexibleClientInformation(OAuthClientInformationFull):
@@ -244,10 +300,10 @@ class CiteCaddyOAuthProvider(OAuthAuthorizationServerProvider):
         )
         self._store.put("auth_codes", code, auth_code.model_dump(mode="json"))
 
-        # `iss` (RFC 9207) guards against OAuth mix-up attacks. The SDK's
-        # metadata doesn't advertise authorization_response_iss_parameter_supported,
-        # so clients aren't required to check it, but sending it is spec-sanctioned
-        # and lets clients that do validate it benefit.
+        # `iss` (RFC 9207) guards against OAuth mix-up attacks. Advertised
+        # via authorization_response_iss_parameter_supported, which obliges
+        # every authorization response to carry it -- see enable_rfc9207_iss
+        # for the SDK-built error redirects.
         return construct_redirect_uri(
             str(pending.params.redirect_uri),
             code=code,

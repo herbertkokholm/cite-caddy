@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -73,9 +73,9 @@ def test_security_txt_expires_is_future_and_under_a_year_and_a_day(
         fields = _fields(client.get("/.well-known/security.txt").text)
 
     expires = datetime.strptime(fields["Expires"], "%Y-%m-%dT%H:%M:%SZ").replace(
-        tzinfo=timezone.utc
+        tzinfo=UTC
     )
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     assert now < expires <= now + timedelta(days=366)
 
 

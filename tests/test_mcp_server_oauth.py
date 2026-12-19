@@ -264,6 +264,56 @@ def test_full_oauth_flow_yields_working_bearer_token(client):
     assert mcp_resp.status_code != 401
 
 
+# ---- RFC 9207 iss (see app/oauth_provider.py's enable_rfc9207_iss) --------
+
+
+def test_metadata_advertises_iss_parameter_support(client):
+    metadata = client.get("/.well-known/oauth-authorization-server").json()
+    assert metadata["authorization_response_iss_parameter_supported"] is True
+
+
+def test_authorize_error_redirect_carries_iss(client):
+    # Advertising the flag obliges `iss` on error responses too (RFC 9207
+    # §2); these redirects are built by the SDK's AuthorizationHandler.
+    client_info = _register_client(client)
+    resp = client.get(
+        "/authorize",
+        params={
+            "response_type": "code",
+            "client_id": client_info["client_id"],
+            "redirect_uri": "https://claude.example/callback",
+            # no code_challenge -> invalid_request, redirected to the client
+            "state": "err1",
+        },
+        follow_redirects=False,
+    )
+    assert resp.status_code == 302
+    location = resp.headers["location"]
+    assert location.startswith("https://claude.example/callback")
+
+    from urllib.parse import parse_qs, urlparse
+
+    qs = parse_qs(urlparse(location).query)
+    assert qs["error"] == ["invalid_request"]
+    assert qs["state"] == ["err1"]
+    issuer = client.get("/.well-known/oauth-authorization-server").json()["issuer"]
+    assert qs["iss"] == [issuer]
+
+
+def test_enable_rfc9207_iss_does_not_stack_wrappers(http_mcp_server):
+    # Each test re-imports app.mcp_server, which re-runs enable_rfc9207_iss;
+    # the wrappers must always sit directly on the SDK originals.
+    import mcp.server.auth.handlers.authorize as sdk_authorize
+    import mcp.server.auth.routes as sdk_routes
+
+    from app.oauth_provider import enable_rfc9207_iss
+
+    enable_rfc9207_iss("https://example.test")
+    enable_rfc9207_iss("https://example.test")
+    for fn in (sdk_routes.build_metadata, sdk_authorize.construct_redirect_uri):
+        assert not hasattr(fn.__wrapped__, "__wrapped__")
+
+
 # ---- /status ----------------------------------------------------------
 
 

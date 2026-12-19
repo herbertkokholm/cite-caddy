@@ -29,7 +29,7 @@ client.
 
 ## Running locally
 
-Needs Python 3.10+.
+Needs Python 3.14+ (the version the production Docker image runs).
 
 ```bash
 uv venv && source .venv/bin/activate
@@ -47,7 +47,14 @@ ZOTERO_LIBRARY_ID=... ZOTERO_API_KEY=... python -m app.mcp_server
 
 ```bash
 pytest
+pytest --cov   # with coverage, as CI runs it
 ```
+
+CI fails if total coverage (branches included) drops below `fail_under`
+in `pyproject.toml`. Error paths in `app/zotero_service.py` are tested in
+`tests/test_zotero_service_errors.py`, using `FakeZotero.fail()` and
+`FakeZotero.respond()` to simulate upstream failures and unusual response
+shapes.
 
 **Never call a live Zotero library from a test**, even if you have real
 credentials in `.env` — `app/zotero_service.py` is tested against
@@ -63,9 +70,9 @@ logic.
 
 ## Code style
 
-CI (`.github/workflows/lint.yml`) runs `ruff check` and `ruff format
---check` on every push and PR; run `ruff check .` and `ruff format .`
-locally before pushing.
+CI (`.github/workflows/lint.yml`) runs `ruff check`, `ruff format
+--check` and `pytest` on every push and PR; run `ruff check .`,
+`ruff format .` and `pytest` locally before pushing.
 
 ## Adding a new tool
 
