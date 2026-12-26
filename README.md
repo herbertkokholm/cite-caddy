@@ -309,7 +309,7 @@ Tracked gaps against the MCP [2026-07-28 specification](https://blog.modelcontex
 ("stateless core, enterprise authorization, extensions framework"). None
 are currently exploitable or user-facing, but they're documented here so
 they're visibly known rather than silently absent. Re-checked against
-`mcp` 2.4.0: the SDK still covers none of them on the server side, so
+`mcp` 2.4.1: the SDK still covers none of them on the server side, so
 closing them takes code in this repo, not an SDK upgrade.
 
 - **Dynamic Client Registration (RFC 7591) instead of CIMD.** The same
@@ -321,14 +321,14 @@ closing them takes code in this repo, not an SDK upgrade.
   needed because some MCP clients (observed: Claude Desktop/claude.ai)
   skip registration and send `/authorize` an unregistered `client_id`
   directly (see that class's docstring). The SDK has no server-side
-  CIMD support as of `mcp` 2.4.0 (`client_id_metadata_document_supported`
+  CIMD support as of `mcp` 2.4.1 (`client_id_metadata_document_supported`
   exists only in its metadata model, read by its OAuth client), so CIMD
   would have to be built here. No action needed while DCR keeps working
   without deprecation warnings.
 
 - **`rename_tag` can block on large libraries** — tracked as
   [#6](https://github.com/herbertkokholm/cite-caddy/issues/6); candidate
-  for the spec's `tasks` extension. `mcp` 2.4.0 has a generic extension
+  for the spec's `tasks` extension. `mcp` 2.4.1 has a generic extension
   framework but no Tasks implementation yet.
 
 ## Contributing
