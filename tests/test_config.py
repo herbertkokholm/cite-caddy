@@ -1,6 +1,8 @@
+import os
+
 import pytest
 
-from app.config import ConfigError, HttpSettings, Settings
+from app.config import ConfigError, HttpSettings, Settings, load_dotenv
 
 
 def test_from_env_requires_library_id(monkeypatch):
@@ -50,6 +52,31 @@ def test_from_env_reads_all_values(monkeypatch):
     assert settings == Settings(
         library_id="999", library_type="group", api_key="secret"
     )
+
+
+# ---- load_dotenv -----------------------------------------------------------
+
+
+def test_load_dotenv_sets_missing_and_keeps_existing(monkeypatch, tmp_path):
+    monkeypatch.setattr(os, "environ", {"CC_EXISTING": "from-env"})
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# CC_COMMENTED=1\n"
+        "\n"
+        "no equals sign\n"
+        "=no key\n"
+        " CC_NEW = a=b \n"
+        "CC_EXISTING=from-file\n",
+        encoding="utf-8",
+    )
+    load_dotenv(str(env_file))
+    assert os.environ == {"CC_EXISTING": "from-env", "CC_NEW": "a=b"}
+
+
+def test_load_dotenv_missing_file_is_noop(monkeypatch, tmp_path):
+    monkeypatch.setattr(os, "environ", {})
+    load_dotenv(str(tmp_path / ".env"))
+    assert os.environ == {}
 
 
 # ---- HttpSettings ----------------------------------------------------------

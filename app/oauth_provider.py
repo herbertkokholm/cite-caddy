@@ -69,7 +69,7 @@ def enable_rfc9207_iss(issuer_url: str) -> None:
     compliant, so this server can advertise
     `authorization_response_iss_parameter_supported`.
 
-    RFC 9207 §2 has two halves, and the SDK (as of `mcp` 2.4.0) does
+    RFC 9207 §2 has two halves, and the SDK (as of `mcp` 2.4.1) does
     neither on the server side -- the metadata field exists on
     `OAuthMetadata`, but only the SDK's OAuth *client* reads it:
 

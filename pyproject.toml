@@ -1,6 +1,6 @@
 [project]
 name = "cite-caddy"
-version = "2.3.15"
+version = "2.3.16"
 description = "Remote MCP server for full read/write access to a Zotero library"
 readme = "README.md"
 license = "MIT"
@@ -34,8 +34,11 @@ source = ["app"]
 branch = true
 
 [tool.coverage.report]
+# Without this the total is rounded to a whole percent before it's compared
+# with fail_under, so 97.54 % would pass as 98.
+precision = 2
 show_missing = true
 skip_covered = true
-# Just below the current level (98.6 % incl. branches), so coverage can't
+# Just below the current level (98.8 % incl. branches), so coverage can't
 # silently regress. Raise it when coverage goes up.
 fail_under = 98
